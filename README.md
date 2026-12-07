@@ -42,7 +42,7 @@ environment.yml, pyproject.toml   environment and package definition
 | `build.py` | `build_wind_cube` (member wind per issue × park × lead time × member), `build_base_table` (one row per issue × zone × target hour, with leakage and row-count asserts), the caches in `data/processed/`, and `load_dataset(split, fit)`: the base table plus `p_00…p_14` from a curve fitted for that fit. Also a CLI (see Usage). |
 | `splits.py` | `training_rows(df, fit)` (training rows, purged at the fold boundary), `evaluation_rows(df, fit)`, and `history_rows(df, fit)` for sequential models. |
 
-**The model table** has one row per `(issue_time, zone, target_time)`, with `target_time` in UTC:
+The model table has one row per `(issue_time, zone, target_time)`, with `target_time` in UTC:
 - keys and time: `issue_date` (local day D), `issue_hour` (12 or 9), `fold`, `target_hour_utc`,
   `target_hour_local`, `lt`;
 - members: `ws_00…ws_14` (zone wind, m/s) and `p_00…p_14` (zone capacity factor);
@@ -50,7 +50,7 @@ environment.yml, pyproject.toml   environment and package definition
 - capacity at issue time: `capacity_mw`, `capacity_cov_mw`;
 - targets: `power` (MW) and `cf` (capacity factor).
 
-**Folds** (by local issue date):
+Folds (by local issue date):
 
 | Fold | Issues |
 |---|---|
@@ -59,7 +59,7 @@ environment.yml, pyproject.toml   environment and package definition
 | test | 2024-04-01 – 2025-03-24 |
 | windai | the competition period (the eval split) |
 
-A **fit** names what is evaluated:
+A fit names what is evaluated:
 
 | Fit | Trains on | Scores |
 |---|---|---|
