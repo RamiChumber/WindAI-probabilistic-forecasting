@@ -33,24 +33,23 @@ ZONES = ["ELSPOT NO1", "ELSPOT NO2", "ELSPOT NO3", "ELSPOT NO4"]
 SHORT = {z: z.split()[-1] for z in ZONES}
 VAL_START = pd.Timestamp("2023-04-01")
 
-# One colour per model throughout (validated categorical palette, light mode); zones are always separate panels
-COLOR = {"emos_static": "#2a78d6", "emos_seasonal": "#eb6834", "emos_rolling_90": "#1baf7a",
-         "raw_ensemble": "#eda100", "emos_rolling_365": "#e87ba4"}
+# One colour per model throughout, from matplotlib's default cycle; zones are always separate panels
+COLOR = {"emos_static": "C0", "emos_seasonal": "C1", "emos_rolling_90": "C2", "raw_ensemble": "C3",
+         "emos_rolling_365": "C4"}
 LABEL = {"persistence": "Persistence", "climatology": "Climatology", "raw_ensemble": "Raw ensemble",
          "emos": "EMOS static", "emos_static": "EMOS static", "emos_seasonal": "EMOS seasonal",
          "emos_rolling_30": "EMOS 30 d", "emos_rolling_90": "EMOS 90 d", "emos_rolling_365": "EMOS 365 d",
          "emos_expanding": "EMOS expanding"}
-INK, MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
+INK, MUTED, GRID = "black", "gray", "0.9"    # reference lines and the ACF significance band
 
 
 def style():
     plt.rcParams.update({
         "font.size": 8, "axes.titlesize": 8.5, "axes.labelsize": 8, "legend.fontsize": 7.5,
-        "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
-        "xtick.color": MUTED, "ytick.color": MUTED, "text.color": INK, "axes.spines.top": False,
-        "axes.spines.right": False, "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6,
-        "axes.axisbelow": True, "lines.linewidth": 1.4, "legend.frameon": False, "figure.dpi": 100,
-        "savefig.bbox": "tight", "pdf.fonttype": 42,
+        "xtick.labelsize": 7, "ytick.labelsize": 7, "axes.spines.top": False, "axes.spines.right": False,
+        "axes.grid": True, "grid.alpha": 0.4, "grid.linewidth": 0.6, "axes.axisbelow": True,
+        "lines.linewidth": 1.4, "legend.frameon": False, "figure.dpi": 100, "savefig.bbox": "tight",
+        "pdf.fonttype": 42,
     })
 
 
@@ -73,7 +72,8 @@ def write_table(df, name, caption, label, align=None):
     """A booktabs LaTeX table from a DataFrame of preformatted strings (index as first column), plus a CSV."""
     TAB.mkdir(parents=True, exist_ok=True)
     df.to_csv(TAB / f"{name}.csv")
-    esc = lambda s: str(s).replace("&", r"\&").replace("%", r"\%").replace("_", r"\_")
+    esc = lambda s: (str(s).replace("&", r"\&").replace("%", r"\%").replace("_", r"\_")
+                     .replace("<", "$<$"))       # < in text mode needs the T1 font encoding; math mode doesn't
     align = align or "l" + "r" * df.shape[1]
     header = " & ".join([esc(df.index.name or "")] + [esc(c) for c in df.columns]) + r" \\"
     body = [" & ".join([esc(i)] + [esc(v) for v in row]) + r" \\" for i, row in zip(df.index, df.to_numpy())]
@@ -254,7 +254,7 @@ def residual_diagnostics(fc, val, y, train, static):
     t.index.name = "Zone"
     write_table(t, "tab_dependence", "Dependence of the 90-day EMOS errors on the validation fold (normal scores of "
                 "the PIT): mean correlation between hours 1, 6 and 12 h apart within the forecast day; lag-1-day "
-                "autocorrelation of the daily mean and per hour (median over hours); n / n_eff per hour (median). "
+                "autocorrelation of the daily mean and per hour (median over hours); $n/n_{\\mathrm{eff}}$ per hour (median). "
                 "B/A: ratio of the sandwich variance to the inverse Fisher information for static EMOS on the train "
                 "fold (median over hours), assuming independence or with Newey--West at 7 days.", "tab:dependence")
     return Z
@@ -267,22 +267,25 @@ def fig_power_curves(curve):
     wind = wind.loc[wind.index < curve.until]
     power, parks = load_power(), parks_table()
     grid = np.linspace(0, 20, 200)
-    fig, axes = plt.subplots(1, 4, figsize=(6.5, 1.9), sharey=True)
-    for ax, zone in zip(axes, ZONES):
+    # Rows: observed hours (every 15th, semi-transparent so dense regions show darker), 1 m/s binned medians,
+    # fitted curve; the same axes throughout so the rows can be compared
+    fig, axes = plt.subplots(3, 4, figsize=(6.5, 4.8), sharex=True, sharey=True)
+    for j, zone in enumerate(ZONES):
         zp = parks.loc[parks["zone"] == zone]
         cov = zp.loc[zp["has_weather"]]
         cap = capacity_matrix(cov, wind.index)
         ws = (cap * wind[cov["park"]].to_numpy()).sum(1) / np.where(cap.sum(1) > 0, cap.sum(1), np.nan)
         cf = power[zone].reindex(wind.index).to_numpy() / capacity_matrix(zp, wind.index).sum(1)
         ok = np.isfinite(ws) & np.isfinite(cf)
-        ax.scatter(ws[ok][::15], cf[ok][::15], s=0.6, color="#b8b7b1", alpha=0.35, linewidths=0, rasterized=True)
+        axes[0, j].scatter(ws[ok][::15], cf[ok][::15], s=1.0, color="C0", alpha=0.25, linewidths=0, rasterized=True)
         med = pd.Series(cf[ok]).groupby(pd.cut(ws[ok], np.arange(0, 21, 1)), observed=True).median()
-        ax.plot([b.mid for b in med.index], med.to_numpy(), "o", ms=2.5, color=INK, label="Binned median")
-        ax.plot(grid, curve.curve(zone, grid), color=COLOR["emos_static"], label="Fitted curve")
-        ax.set_title(SHORT[zone]); ax.set_xlim(0, 20); ax.set_ylim(0, 1)
-    axes[0].set_ylabel("Capacity factor")
-    fig.supxlabel("Capacity-weighted zone wind at 10 m, Nowcast (m/s)", fontsize=8, y=-0.08)
-    top_legend(fig, axes[0], 2)
+        axes[1, j].plot([b.mid for b in med.index], med.to_numpy(), "o", ms=2.5, color="C0")
+        axes[2, j].plot(grid, curve.curve(zone, grid), color="C0")
+        axes[0, j].set_title(SHORT[zone])
+    axes[0, 0].set_xlim(0, 20); axes[0, 0].set_ylim(0, 1)
+    for i, name in enumerate(["Observed hours", "Binned median", "Fitted curve"]):
+        axes[i, 0].set_ylabel(f"{name}\n(capacity factor)")
+    fig.supxlabel("Capacity-weighted zone wind at 10 m, Nowcast (m/s)", fontsize=8, y=-0.02)
     save(fig, "fig_power_curves")
 
 
@@ -386,13 +389,13 @@ def fig_drift(df, curve):
     d = d.loc[d["month"] < pd.Timestamp("2024-04-01")]
     mon = d.groupby(["zone", "month"])[["Total", "Power mapping", "Weather forecast", "wind_bias"]].mean()
 
-    parts = {"Total": INK, "Power mapping": "#6250d6", "Weather forecast": "#008300"}
+    parts = {"Total": "C0", "Power mapping": "C1", "Weather forecast": "C2"}
     fig, axes = plt.subplots(2, 4, figsize=(6.5, 3.4), sharex=True, sharey="row")
     for j, z in enumerate(ZONES):
         g = mon.loc[z]
         for col, c in parts.items():
             axes[0, j].plot(g.index, g[col], color=c, lw=1.4 if col == "Total" else 1.0, label=col)
-        axes[1, j].plot(g.index, g["wind_bias"], color=MUTED, lw=1.0)
+        axes[1, j].plot(g.index, g["wind_bias"], color="C0", lw=1.0)
         for i in range(2):
             axes[i, j].axhline(0, color=INK, lw=0.6)
             axes[i, j].axvline(VAL_START, color=MUTED, lw=0.8, ls="--")
