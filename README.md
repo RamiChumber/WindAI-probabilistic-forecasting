@@ -4,11 +4,11 @@ Probabilistic two-day-ahead forecasts of hourly wind power in the four Norwegian
 on the WindAI competition dataset: the MET Norway MEPS 15-member weather ensemble, the MEPS Nowcast, Statnett
 production per zone, and park metadata. Part of an M.Sc. specialization project in Computer Science.
 
-**The task.** At issue time on day D, forecast the zone power for every hour of day D+2 (00:00–23:00 Norwegian
+At issue time on day D, forecast the zone power for every hour of day D+2 (00:00–23:00 Norwegian
 local time). Forecasts are probabilistic: every model returns 99 quantiles (and optionally samples, an exact
 CRPS and an exact PIT), scored with proper scoring rules.
 
-**The approach.** Weather forecasts are turned into power per ensemble member (a first-stage power curve), then
+Weather forecasts are turned into power per ensemble member (a first-stage power curve), then
 post-processed into a calibrated predictive distribution (EMOS), and compared with reference forecasts.
 
 ---
